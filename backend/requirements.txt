@@ -1,0 +1,3 @@
+### FILE: backend/requirements.txt
+fastapi
+uvicorn[standard]

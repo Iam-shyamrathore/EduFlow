@@ -105,11 +105,3 @@ This MVP demonstrates a "Hybrid Agent System" architecture using Python, FastAPI
     }
     ```
 
-## Final Git Commit
-
-After creating the README, this is your final commit before submission.
-
-```bash
-git add .
-git commit -m "docs: create comprehensive README for project submission"
-```

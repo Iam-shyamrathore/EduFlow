@@ -3,13 +3,9 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain.chains.openai_functions import create_structured_output_runnable
 
-# We can reuse the Pydantic models from our mock server definition for consistency.
 from tool_mock_server import NoteMakerInput, FlashcardGeneratorInput, ConceptExplainerInput
-
 from agent_state import AgentState
 
-# A mapping from the tool names to their corresponding input schemas (Pydantic models).
-# This allows us to dynamically select the correct schema for the chosen tool.
 TOOL_SCHEMAS = {
     "note-maker": NoteMakerInput,
     "flashcard-generator": FlashcardGeneratorInput,
@@ -20,26 +16,19 @@ def get_llm():
     """Initializes and returns the Gemini LLM instance."""
     if not os.getenv("GOOGLE_API_KEY"):
         raise ValueError("GOOGLE_API_KEY not found. Please set it in your .env file.")
-    # We use a powerful model here as parameter extraction can be complex.
-    return ChatGoogleGenerativeAI(model="gemini-1.5-pro-latest", temperature=0)
+    
+    # --- THIS IS THE CORRECTED MODEL NAME ---
+    # Using Gemini 2.5 Flash, the best-fit model from your list.
+    return ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
+    # --- END OF CORRECTION ---
 
 def create_parameter_extractor_runnable(tool_name: str):
     """
     Creates a runnable chain that extracts parameters for a given tool.
-
-    Args:
-        tool_name (str): The name of the tool to extract parameters for.
-
-    Returns:
-        A runnable chain that takes conversation context and returns structured parameters.
     """
-    
-    # Get the corresponding Pydantic schema for the tool.
     schema = TOOL_SCHEMAS[tool_name]
     llm = get_llm()
 
-    # The system message is the instruction for the LLM.
-    # It explains its role, the context it will receive, and the output format it MUST produce.
     system_message = f"""You are an expert AI assistant. Your task is to extract information from the user's message, chat history, and user profile to fill the parameters for the `{tool_name}` tool.
 
 You have been provided with the following context:
@@ -59,9 +48,7 @@ If a required parameter is missing and cannot be inferred, ask a clarifying ques
             ("user", "User Message: {input}\n\nChat History:\n{chat_history}\n\nUser Info:\n{user_info_json}"),
         ]
     )
-
-    # This special function from LangChain creates a chain that forces the LLM's
-    # output to conform to the provided Pydantic schema.
+    
     extractor_runnable = create_structured_output_runnable(
         output_schema=schema, llm=llm, prompt=prompt
     )
@@ -71,12 +58,6 @@ If a required parameter is missing and cannot be inferred, ask a clarifying ques
 def extract_tool_parameters(state: AgentState) -> dict:
     """
     Extracts parameters for the tool selected by the router.
-
-    Args:
-        state (AgentState): The current state of the agent's workflow.
-
-    Returns:
-        dict: A dictionary with an update for the 'extracted_parameters' key in the state.
     """
     print("---EXTRACTING TOOL PARAMETERS---")
     
@@ -87,21 +68,17 @@ def extract_tool_parameters(state: AgentState) -> dict:
 
     print(f"Tool selected: '{selected_tool}'. Preparing to extract parameters.")
 
-    # Create the specific extractor for the selected tool.
     extractor = create_parameter_extractor_runnable(selected_tool)
     
-    # Format the input for the extractor chain.
     chat_history_formatted = "\n".join([f"{msg.role}: {msg.content}" for msg in state['chat_history']])
     user_info_json_str = state['user_info'].json()
 
-    # Invoke the chain to get the parameters.
     extracted_params_obj = extractor.invoke({
         "input": state['current_user_message'],
         "chat_history": chat_history_formatted,
         "user_info_json": user_info_json_str,
     })
 
-    # The output of the chain is a Pydantic object. We convert it to a dict for our state.
     extracted_params_dict = extracted_params_obj.dict()
     
     print(f"Successfully extracted parameters: {extracted_params_dict}")
